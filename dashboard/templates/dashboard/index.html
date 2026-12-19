@@ -1,0 +1,47 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pulse · Service operations</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'dashboard/style.css' %}">
+</head>
+<body>
+<div class="shell">
+  <aside class="rail"><a class="brand" href="/" aria-label="Pulse home"><span class="brand-icon">p<span>·</span></span><span class="brand-name">pulse<span>ops</span></span></a>
+    <div class="rail-group"><div class="rail-label">WORKSPACE</div><a class="rail-link active" href="/"><span class="rail-symbol">◫</span>Overview</a><a class="rail-link muted" href="#services"><span class="rail-symbol">◈</span>Services</a></div>
+    <div class="rail-bottom"><span class="avatar">OP</span><div><strong>Operations</strong><small>Team workspace</small></div><span class="dots">···</span></div>
+  </aside>
+  <main class="main">
+    <header class="topbar"><div class="breadcrumbs">Workspace <span>/</span> <b>Service health</b></div><div class="top-right"><span class="live-dot"></span> Dataset snapshot <span class="top-divider"></span><span class="mono">OCT 2026</span></div></header>
+    <div class="content">
+      <div class="page-heading"><div><div class="eyebrow"><span class="tiny-dot"></span> OPERATIONS OVERVIEW</div><h1>Good morning.</h1><p class="subtitle">Thirty days of service health, at a glance.</p></div><div class="snapshot"><span class="snapshot-icon">◷</span><div><small>DATA WINDOW</small><strong>{{ min_date }} — {{ max_date }}</strong></div></div></div>
+      <form class="filters" method="get"><div class="filter-title"><span class="filter-icon">☷</span>Refine view</div>
+        <label class="field service-field"><span>SERVICE</span><select name="service"><option value="">All services</option>{% for item in services %}<option value="{{ item }}" {% if service == item %}selected{% endif %}>{{ item }}</option>{% endfor %}</select></label>
+        <label class="field"><span>FROM</span><input type="date" name="start" value="{{ start }}" min="{{ min_date }}" max="{{ max_date }}"></label>
+        <label class="field"><span>TO</span><input type="date" name="end" value="{{ end }}" min="{{ min_date }}" max="{{ max_date }}"></label>
+        <label class="field search-field"><span>SEARCH</span><span class="search-wrap"><span>⌕</span><input type="search" name="q" placeholder="Service or region" value="{{ query }}"></span></label>
+        <button class="apply" type="submit">Apply filters <span>→</span></button>{% if service or start or end or query %}<a class="clear" href="/">Clear</a>{% endif %}
+      </form>
+      {% if error %}<div class="error-banner">{{ error }}</div>{% endif %}
+      <section class="metric-grid" aria-label="Key metrics">
+        <article class="metric-card"><div class="metric-top"><span>REQUEST VOLUME</span><span class="metric-glyph mint">↗</span></div><strong class="metric-value">{{ summary.requests|floatformat:0 }}</strong><div class="metric-foot"><span class="foot-dot"></span> Across {{ summary.days }} days <span class="foot-sep">·</span>{{ summary.services }} services</div></article>
+        <article class="metric-card"><div class="metric-top"><span>ERROR RATE</span><span class="metric-glyph coral">!</span></div><strong class="metric-value">{{ summary.error_rate|floatformat:2 }}<small>%</small></strong><div class="metric-foot"><span class="status-pill {% if summary.error_rate > 1 %}danger{% else %}good{% endif %}">{% if summary.error_rate > 1 %}Needs attention{% else %}Within range{% endif %}</span><span>{{ summary.errors|floatformat:0 }} failed requests</span></div></article>
+        <article class="metric-card"><div class="metric-top"><span>OBSERVED SPEND</span><span class="metric-glyph gold">$</span></div><strong class="metric-value"><small>$</small>{{ summary.cost_usd|floatformat:0 }}</strong><div class="metric-foot"><span>Valid cost records only</span><span class="foot-sep">·</span>{{ summary.days }} days</div></article>
+        <article class="metric-card"><div class="metric-top"><span>AVG. P95 LATENCY</span><span class="metric-glyph blue">⌁</span></div><strong class="metric-value">{% if summary.p95_ms %}{{ summary.p95_ms|floatformat:0 }}<small>ms</small>{% else %}—{% endif %}</strong><div class="metric-foot"><span>Mean of daily service p95 values</span></div></article>
+      </section>
+      {% if alert %}<section class="alert-card"><div class="alert-icon">↗</div><div class="alert-copy"><div class="alert-kicker">TREND TO LOOK AT <span class="alert-tag">WORSENING</span></div><h2>{{ alert.service }} error rate is climbing</h2><p>{{ alert.previous_rate|floatformat:2 }}% → {{ alert.recent_rate|floatformat:2 }}% over the latest seven days <b>({{ alert.delta_pp|floatformat:2 }} percentage points)</b>. Latest-period average p95: {{ alert.recent_p95_ms|floatformat:0 }} ms.</p></div><a class="alert-action" href="?service={{ alert.service }}">Inspect service <span>→</span></a></section>{% endif %}
+      <section class="service-section" id="services"><div class="section-heading"><div><div class="section-eyebrow">SERVICE BREAKDOWN</div><h2>Where to focus</h2><p>Ranked by error rate for the selected window.</p></div><span class="service-count">{{ rollup|length }} SERVICES</span></div>
+        <div class="table-wrap"><table><thead><tr><th>SERVICE</th><th>REGION</th><th>REQUESTS</th><th>ERROR RATE</th><th>AVG P95</th><th>SPEND</th><th>HEALTH</th></tr></thead><tbody>
+        {% for row in rollup %}<tr><td><span class="service-mark mark-{{ forloop.counter0|add:1 }}">{{ row.service|slice:":1"|upper }}</span><strong>{{ row.service }}</strong></td><td class="region">{{ row.region }}</td><td class="mono">{{ row.requests|floatformat:0 }}</td><td><div class="rate-cell"><span class="rate-track"><i style="width:{% if row.error_rate > 5 %}100{% else %}{{ row.error_rate|floatformat:0 }}0{% endif %}%"></i></span><span class="mono">{{ row.error_rate|floatformat:2 }}%</span></div></td><td class="mono">{{ row.avg_p95_ms|floatformat:0 }} ms</td><td class="mono">{% if row.cost_usd %}${{ row.cost_usd|floatformat:0 }}{% else %}—{% endif %}</td><td><span class="health {% if row.error_rate > 1 %}health-watch{% else %}health-good{% endif %}"><i></i>{% if row.error_rate > 1 %}Watch{% else %}Healthy{% endif %}</span></td></tr>
+        {% empty %}<tr><td colspan="7" class="empty">No service records match these filters. Try widening the date range or clearing the search.</td></tr>{% endfor %}
+        </tbody></table></div>
+        <div class="table-footer"><span>Showing <b>{{ rollup|length }}</b> services <span class="foot-sep">·</span> {{ summary.days }} days of data</span><span><span class="legend-dot"></span>Rates are request-weighted</span></div>
+      </section>
+      <footer class="page-footer"><span><b>PULSE OPS</b> <span class="foot-sep">·</span> Built for the first ten minutes of the day.</span><span class="data-note">{% if issues.missing_latency %}{{ issues.missing_latency }} latency value median-imputed{% endif %}{% if issues.invalid_cost %}{% if issues.missing_latency %} <span class="foot-sep">·</span> {% endif %}{{ issues.invalid_cost }} invalid cost value excluded{% endif %}</span></footer>
+    </div>
+  </main>
+</div>
+</body></html>
